@@ -13,6 +13,8 @@ const tick=(label,key,v)=>'<label class="tick"><input type="checkbox" data-key="
 const two=(...v)=>'<div class="two">'+v.join('')+'</div>';
 const panel=(title,body)=>'<details><summary>'+title+'</summary><div class="stack">'+body+'</div></details>';
 let db,p=null,tab='new',page=0,onSheet=false,hit=null,busy=false,fonts=[],urls=[],toastTimer,drawId=0,version=0,month=0,offline=false;
+const miniApp=window.LavkaTelegram;
+const useDark=()=>miniApp?miniApp.dark():localStorage.dark==='1';
 const cache=new Map(),points=new Map();
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;toastTimer=setTimeout(()=>$('#toast').textContent='',2900)}
 function dialog(title,body){modal.innerHTML='<div class="between"><h2>'+esc(title)+'</h2>'+ib('close','Закрыть','X')+'</div><div class="stack">'+body+'</div>';if(!modal.open)modal.showModal()}
@@ -26,14 +28,14 @@ function save(){
  const n=++version;p.time=Date.now();
  const status=$('#saved');if(status)status.textContent='Сохраняю…';
  const {id,name,k,time}=p;
- pending=write([['projects',p],['list',{id,name,k,time,count:p.photos.length,thumb:p.photos[0]?.thumb||''}]]).then(()=>{if(n===version&&status)status.textContent='Сохранено в браузере'}).catch(e=>{if(status)status.textContent='Не сохранено';throw e});
+ pending=write([['projects',p],['list',{id,name,k,time,count:p.photos.length,thumb:p.photos[0]?.thumb||''}]]).then(()=>{if(n===version&&status)status.textContent=miniApp?'Сохранено на устройстве':'Сохранено в браузере'}).catch(e=>{if(status)status.textContent='Не сохранено';throw e});
  pending.catch(fail);return pending;
 }
 function later(){clearTimeout(saveTimer);saveTimer=setTimeout(save,300)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&p)save()});
 function theme(){
- const dark=localStorage.dark==='1',color=Number(localStorage.color)||0;
- document.documentElement.classList.toggle('dark',dark);
+ const dark=useDark(),color=Number(localStorage.color)||0;
+ document.documentElement.classList.toggle('dark',dark);miniApp?.theme(dark);
  document.documentElement.style.setProperty('--accent',['#d63874','#27252a','#277497','#367559','#65636b','#865238'][color]);
  document.querySelector('meta[name=theme-color]').content=dark?'#1d1921':'#fff9fc';
 }
@@ -53,7 +55,7 @@ const formats={
 };
 const logo='<span class="logomark"><svg viewBox="0 0 46 46" aria-hidden="true"><rect x="11" y="6" width="31" height="36" rx="6" fill="currentColor" opacity=".34" transform="rotate(13 27 24)"/><g transform="rotate(-11 21 22)"><rect x="4" y="4" width="33" height="38" rx="6" fill="currentColor"/><rect x="8" y="8" width="25" height="25" rx="3" fill="white"/><path d="M20.5 28C6 19 17 11 20.5 16C25 11 35 19 20.5 28" fill="currentColor"/></g></svg></span><span>photo<b>.</b>lavka</span>';
 function header(){
- const dark=localStorage.dark==='1';
+ const dark=useDark();
  document.body.classList.toggle('editing',!!p);
  topbar.innerHTML=p?
  '<div class="row">'+ib('home','К проектам','ArrowLeft')+'<button class="brand" data-act="tab:new">'+logo+'</button></div><button class="ghost grow ell" data-act="rename"><span class="ell">'+esc(p.name)+'</span>'+icon('Pencil')+'</button><div class="row">'+ib('options','Меню проекта','Ellipsis')+btn('export','Печать','Printer','primary')+'</div>':
@@ -84,7 +86,7 @@ async function home(){
   if(!lib.isConnected)return;
   lib.className='stack savedList';lib.innerHTML=(list.length?list.map(v=>'<div class="card row"><button class="ghost grow" data-act="open:'+esc(v.id)+'">'+(v.thumb?'<img width="58" height="58" style="object-fit:cover;border-radius:10px" src="'+esc(v.thumb)+'">':icon(kinds[v.k][2]))+'<span class="grow ell" style="text-align:left">'+esc(v.name)+'<br><small>'+esc(kinds[v.k][0])+' · '+new Date(v.time).toLocaleDateString('ru')+'</small></span></button>'+ib('delete:'+esc(v.id),'Удалить','Trash2')+'</div>').join(''):'<div class="empty">'+icon('BookOpen')+'<h3>Здесь появятся ваши '+(tab==='projects'?'проекты':'макеты')+'</h3><p>'+(tab==='projects'?'Проекты сохраняются автоматически в этом браузере.':'В редакторе нажмите «Сохранить макет», чтобы использовать оформление снова.')+'</p>'+btn('tab:new','В мастерскую','','primary')+'</div>')+(tab==='projects'?btn('restore','Открыть проект из файла .plm','FolderOpen'):'');
  }
- main.insertAdjacentHTML('beforeend','<footer><span>photo.lavka</span><small>Фото и проекты хранятся в этом браузере</small></footer>');window.scrollTo(0,0);
+ main.insertAdjacentHTML('beforeend','<footer><span>photo.lavka</span><small>Фото и проекты хранятся на этом устройстве</small></footer>');window.scrollTo(0,0);
 }
 function makeProject(id){
  if(id!=='four')return defaults(id);
@@ -217,7 +219,7 @@ let ready=null;
 function deliver(blob,name,info){
  releaseFiles();ready=new File([blob],name,{type:blob.type});const url=URL.createObjectURL(ready);urls.push(url);
  let share=false;try{share=!!navigator.canShare?.({files:[ready]})}catch{}
- dialog('Готово!','<p>'+esc(info)+'</p>'+(share?btn('share','Поделиться или напечатать','Share','primary'):'')+
+ dialog('Готово!','<p>'+esc(info)+'</p>'+(miniApp&&blob.type.startsWith('image/')?'<img alt="Готовый лист" src="'+url+'" style="max-width:100%;max-height:38vh;margin:auto"><p>Для сохранения можно также удерживать изображение.</p>':'')+(share?btn('share','Поделиться или напечатать','Share','primary'):'')+
  '<a class="download" href="'+url+'" download="'+esc(name)+'">'+icon('Download')+'Скачать файл</a>'+
  (blob.type==='application/pdf'||blob.type.startsWith('image/')?'<a class="download" href="'+url+'" target="_blank" rel="noopener">Открыть для просмотра</a><p>Откройте файл и выберите команду печати. На iPhone используйте «Поделиться» → «Напечатать». Для точного размера используйте масштаб 100 % без подгонки.</p>':'')+btn('close','Закрыть'));
 }
@@ -286,9 +288,9 @@ function nameDialog(template){
 async function action(a,id){
  switch(a){
  case 'close':modal.close();return;
- case 'theme':localStorage.dark=localStorage.dark==='1'?'0':'1';theme();header();return;
+ case 'theme':localStorage.dark=useDark()?'0':'1';theme();header();return;
  case 'settings':dialog('Настройки',select('Цвет кнопок','color',localStorage.color||0,['Розовый','Чёрный','Голубой','Зелёный','Серый','Коричневый'])+btn('theme','Сменить светлую или тёмную тему','Moon')+
- '<h3>Хранение проектов</h3><p>Фото, проекты, шрифты и макеты хранятся в этом браузере. Перед очисткой данных или сменой устройства откройте проект и выберите «…» → «Скачать копию проекта». Открыть файл .plm можно в мастерской.</p><h3>На телефоне</h3><p>В Safari нажмите «Поделиться» → «На экран Домой». '+(offline?'Сайт доступен без сети.':location.protocol==='https:'?'Для первого запуска необходимо подключение к интернету.':'В домашней сети оставьте компьютер включённым.')+'</p>'+btn('font','Добавить шрифт','Type')+'<small>Своих шрифтов '+fonts.length+' · <a target="_blank" rel="noopener" href="./licenses.txt">Об оформлении</a></small>');return;
+ (miniApp?'<h3>Мастерская в Telegram</h3><p>Фотографии и проекты хранятся на этом устройстве в Telegram. Для переноса откройте «…» → «Скачать копию проекта». На другом устройстве нажмите «Открыть проект» и выберите файл .plm.</p><p>Для печати сохраните PDF. Если доступна кнопка «Поделиться», через неё можно сохранить копию в «Файлы».</p>':'<h3>Хранение проектов</h3><p>Фото, проекты, шрифты и макеты хранятся в этом браузере. Перед очисткой данных или сменой устройства откройте проект и выберите «…» → «Скачать копию проекта». Открыть файл .plm можно в мастерской.</p><h3>На телефоне</h3><p>В Safari нажмите «Поделиться» → «На экран Домой». '+(offline?'Сайт доступен без сети.':location.protocol==='https:'?'Для первого запуска необходимо подключение к интернету.':'В домашней сети оставьте компьютер включённым.')+'</p>')+btn('font','Добавить шрифт','Type')+'<small>Своих шрифтов '+fonts.length+' · <a target="_blank" rel="noopener" href="./licenses.txt">Об оформлении</a></small>');return;
  case 'tab':tab=id;return home();
  case 'home':tab='projects';return home();
  case 'new':start(makeProject(id));return;
@@ -301,7 +303,7 @@ async function action(a,id){
  case 'open':{let v=await read(tab,id);if(!v)throw Error('Запись не найдена.');return start(v,tab==='templates')}
  case 'delete':dialog('Удалить '+(tab==='projects'?'проект':'макет')+'?','<p>Запись исчезнет с этого устройства. Исходные фотографии в медиатеке сохранятся.</p>'+btn('erase:'+id,'Удалить','Trash2','danger')+btn('close','Отмена'));return;
  case 'erase':await write(tab==='projects'?[['projects',id,true],['list',id,true]]:[['templates',id,true]]);modal.close();return home();
- case 'options':dialog('Проект',btn('rename','Переименовать','Pencil')+btn('template','Сохранить макет','Save')+btn('clone','Создать копию проекта','Copy')+btn('backup','Копия в Файлы','Archive')+btn('settings','Настройки','Settings'));return;
+ case 'options':dialog('Проект',btn('rename','Переименовать','Pencil')+btn('template','Сохранить макет','Save')+btn('clone','Создать копию проекта','Copy')+btn('backup','Скачать копию проекта','Archive')+btn('settings','Настройки','Settings'));return;
  case 'clone':await save();modal.close();return start({...p,name:p.name+' · копия'});
  case 'rename':return nameDialog(false);
  case 'template':return nameDialog(true);
@@ -403,10 +405,10 @@ async function handleFiles(id,files){
 };
 window.addEventListener('resize',()=>{if(p)redraw()});
 (async()=>{
- theme();db=await connect();
+ theme();miniApp?.init();db=await connect();
  for(const f of await read('fonts'))try{await useFont(f)}catch{}
  await home();
- if(window.isSecureContext&&'serviceWorker' in navigator){
+ if(!miniApp&&window.isSecureContext&&'serviceWorker' in navigator){
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>offline=true).catch(()=>{});
  }
 })().catch(fail);
